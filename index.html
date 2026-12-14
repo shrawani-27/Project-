@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b6e5b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>[hidden]{display:none!important}</style>
+<title>FinWise tracker</title>
+<meta name="claude:search" content="A working rupee expense tracker and monthly budget app. Add expenses by hand or paste a bank debit SMS, set category limits, see alerts and monthly totals, search history, and export a CSV or backup. Entries are saved in the viewer's own browser.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one phone-width column with five tabs: Home, Add, History, Budgets, Data */
+:root{--bg:#eef3f1;--card:#fff;--ink:#10231f;--mute:#52665f;--line:#cfdcd7;--accent:#0b6e5b;--on:#fff;--soft:#d9ebe4;--warn:#a86200;--bad:#b3261e;--body:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1715;--card:#13221f;--ink:#e6f1ed;--mute:#9bb1a9;--line:#29403a;--accent:#57c9ae;--on:#062019;--soft:#1b342e;--warn:#e9a84a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1715;--card:#13221f;--ink:#e6f1ed;--mute:#9bb1a9;--line:#29403a;--accent:#57c9ae;--on:#062019;--soft:#1b342e;--warn:#e9a84a;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+main{max-width:640px;margin:0 auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+main>*,section>*{min-width:0}section{display:grid;gap:14px}h1{font-size:1.5rem;margin:0}h2{font-size:1.05rem;margin:0}p{margin:0}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;max-width:100%;min-width:0}
+button{cursor:pointer}button.go,nav button[aria-current]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+nav button{padding:8px 2px;font-size:.9rem}button.del{color:var(--bad)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--mute)}label>*{color:var(--ink);width:100%;font-size:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.total{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.mute{color:var(--mute);font-size:.9rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.line{display:flex;justify-content:space-between;gap:10px;align-items:center;font-variant-numeric:tabular-nums}.line>span:first-child{overflow-wrap:anywhere;min-width:0}
+.track{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;background:var(--accent)}.track i.w{background:var(--warn)}.track i.o{background:var(--bad)}
+.item{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}.item button{padding:3px 10px;font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#msg{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px}#msg.warn{border-color:var(--warn)}
+</style>
+
+</head>
+<body>
+<main>
+<h1>FinWise</h1>
+<nav id="nav"></nav>
+<div id="msg" role="status" hidden></div>
+
+<section id="home">
+ <label>Month <input type="month" id="month"></label>
+ <div class="card"><span class="mute">Spent this month</span><div class="total" id="total"></div><p id="insight"></p></div>
+ <div class="card"><h2>By category</h2><div id="cats" style="display:grid;gap:10px"></div></div>
+ <div class="card"><h2>Recent</h2><div id="recent" style="display:grid;gap:8px"></div></div>
+</section>
+
+<section id="add" hidden>
+ <div class="card">
+  <label>Paste a bank debit SMS (optional) <textarea id="sms" rows="3"></textarea></label>
+  <button id="fill">Fill the form from SMS</button>
+  <span class="mute">The message is read on this device and not saved.</span>
+ </div>
+ <form class="card" id="form">
+  <h2 id="formTitle">New expense</h2>
+  <div class="two"><label>Amount (₹) <input id="amt" type="number" inputmode="decimal" step="0.01" min="0.01" max="100000000" required></label><label>Date <input id="date" type="date" required></label></div>
+  <label>Paid to <input id="merchant" maxlength="60" required></label>
+  <label>Category <select id="cat"></select></label>
+  <label>Note <input id="note" maxlength="140"></label>
+  <div class="row"><button class="go" id="saveBtn">Save expense</button><button type="button" id="cancel">Clear</button></div>
+ </form>
+</section>
+
+<section id="history" hidden>
+ <div class="two"><label>Search <input id="q" type="search"></label><label>Category <select id="fcat"></select></label></div>
+ <div class="card"><div class="line mute"><span id="count"></span><span id="ftotal"></span></div><div id="all" style="display:grid;gap:8px"></div></div>
+</section>
+
+<section id="budgets" hidden>
+ <form class="card" id="bform"><h2>Monthly limits (₹)</h2><p class="mute">Leave a box empty for no limit. You get an alert at 80% and at 100%.</p><div class="two" id="limits"></div><button class="go">Save limits</button></form>
+</section>
+
+<section id="data" hidden>
+ <div class="card"><h2>Your data</h2><p class="mute">Entries are saved only in this browser on this device. Clearing browser data erases them, so download a backup now and then.</p>
+  <div class="row" id="exports"><button id="backup">Download backup</button><button id="csv">Download CSV</button></div>
+  <label>Restore from a backup file (replaces what is here) <input type="file" id="restore" accept=".json,application/json"></label>
+  <button class="del" id="wipe">Delete all data</button>
+ </div>
+</section>
+</main>
+
+<script>
+const CATS=["Food","Groceries","Travel","Shopping","Bills","Health","Education","Entertainment","Other"];
+const KEY={swiggy:"Food",zomato:"Food",restaurant:"Food",cafe:"Food",dominos:"Food",bigbasket:"Groceries",blinkit:"Groceries",zepto:"Groceries",dmart:"Groceries",kirana:"Groceries",uber:"Travel",rapido:"Travel",irctc:"Travel",metro:"Travel",petrol:"Travel",fuel:"Travel",amazon:"Shopping",flipkart:"Shopping",myntra:"Shopping",electricity:"Bills",recharge:"Bills",airtel:"Bills",jio:"Bills",broadband:"Bills",pharmacy:"Health",medical:"Health",hospital:"Health",college:"Education",school:"Education",udemy:"Education",netflix:"Entertainment",spotify:"Entertainment",bookmyshow:"Entertainment"};
+const STORE="finwise.v1",$=id=>document.getElementById(id);
+const blank=()=>({expenses:[],budgets:{},rules:{}});
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const rs=p=>"₹"+(p/100).toLocaleString("en-IN",{maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const mask=t=>String(t).replace(/\d(?:[ -]?\d){5,}/g,"[number]");
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+
+function clean(d){
+ if(!d||!Array.isArray(d.expenses))throw Error("bad");
+ const out=blank();
+ for(const x of d.expenses){if(!(Number.isSafeInteger(x.paise)&&x.paise>0&&/^\d{4}-\d\d-\d\d$/.test(x.date)))throw Error("bad");
+  out.expenses.push({id:String(x.id),paise:x.paise,date:x.date,merchant:mask(x.merchant).slice(0,60),category:CATS.includes(x.category)?x.category:"Other",note:mask(x.note||"").slice(0,140),sms:x.sms?String(x.sms):""})}
+ for(const c of CATS){const v=d.budgets&&d.budgets[c];if(Number.isSafeInteger(v)&&v>0)out.budgets[c]=v}
+ for(const [k,v] of Object.entries(d.rules||{}))if(CATS.includes(v)&&k!=="__proto__")out.rules[k]=v;
+ return out;
+}
+let db=blank(),broken=false;
+function load(){let raw=null;try{raw=localStorage.getItem(STORE);db=raw?clean(JSON.parse(raw)):blank()}catch(e){broken=true}}
+function persist(){
+ if(broken){say("Saved data could not be read, so this change is not being stored. Restore a backup or delete all data.",true);return false}
+ try{localStorage.setItem(STORE,JSON.stringify(db));return true}catch(e){say("This browser would not save the change. It will be lost when you close the page.",true);return false}}
+function say(t,warn){const m=$("msg");m.textContent=t;m.className=warn?"warn":"";m.hidden=!t}
+
+function parseSms(body){
+ if(/\bOTP\b|will be debited|declined|failed|requested/i.test(body)||!/\b(debited|spent|paid|sent|withdrawn|purchase)\b/i.test(body))return null;
+ const a=body.match(/(?:\bRs\.?|\bINR|₹)\s*([\d,]+(?:\.\d{1,2})?)/i)||body.match(/debited\s+(?:by|for|with)\s+([\d,]+(?:\.\d{1,2})?)/i);
+ const paise=a?Math.round(parseFloat(a[1].replace(/,/g,""))*100):0;if(!(paise>0))return null;
+ const re=/\b(?:at|to)\s+(?:VPA\s+)?([A-Za-z0-9&@._\- ]{2,40}?)(?=\s+(?:on|via|ref|upi|from|avl)\b|\.\s|[,;(]|\.?$)/gi;
+ let merchant="";for(const m of body.matchAll(re)){if(!/^(your|a\/?c|ac\b|acct|account|block|report|call|know)/i.test(m[1].trim())){merchant=m[1].trim();break}}
+ return{paise,merchant:mask(merchant)};
+}
+const hash=s=>{let h=5381;for(const c of s.replace(/\s+/g," ").trim())h=(h*33+c.codePointAt(0))>>>0;return h.toString(36)+"-"+s.length};
+function suggest(m){const k=m.trim().toLowerCase();if(has(db.rules,k))return db.rules[k];const hit=Object.keys(KEY).find(w=>new RegExp("\\b"+w).test(k));return hit?KEY[hit]:"Other"}
+const spent=(month,c)=>db.expenses.reduce((s,x)=>s+(x.date.startsWith(month)&&(!c||x.category===c)?x.paise:0),0);
+const prev=m=>{let [y,n]=m.split("-").map(Number);n--;if(!n){n=12;y--}return y+"-"+String(n).padStart(2,"0")};
+
+function bar(name,s,limit,max){
+ const d=el("div"),top=el("div",null,"line"),tr=el("div",null,"track"),f=el("i"),pc=s/(limit||max||1)*100;
+ top.append(el("span",name),el("span",limit?rs(s)+" of "+rs(limit):rs(s)));
+ if(limit)f.className=pc>=100?"o":pc>=80?"w":"";f.style.width=Math.min(pc,100)+"%";tr.append(f);d.append(top,tr);return d}
+function item(x,actions){
+ const d=el("div",null,"item"),top=el("div",null,"line");top.append(el("span",x.merchant),el("b",rs(x.paise)));
+ d.append(top,el("span",x.category+", "+new Date(x.date+"T00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+(x.note?". "+x.note:""),"mute"));
+ if(actions){const r=el("div",null,"row"),e=el("button","Edit"),del=el("button","Delete","del");
+  e.onclick=()=>edit(x);del.onclick=()=>{if(del.dataset.sure){db.expenses=db.expenses.filter(y=>y.id!==x.id);if(editing===x.id)resetForm();const ok=persist();render();if(ok)say("Deleted.")}else{del.dataset.sure=1;del.textContent="Tap again to delete"}};
+  r.append(e,del);d.append(r)}
+ return d}
+const sorted=()=>[...db.expenses].sort((a,b)=>b.date.localeCompare(a.date));
+
+function render(){
+ const m=$("month").value||today().slice(0,7),total=spent(m),last=spent(prev(m));
+ $("total").textContent=rs(total);
+ const rows=CATS.map(c=>[c,spent(m,c),db.budgets[c]]).filter(r=>r[1]||r[2]).sort((a,b)=>b[1]-a[1]);
+ let t="No expenses this month yet. Open Add to record one.";
+ if(total){const top=rows[0];t="Most went to "+top[0]+" ("+Math.round(top[1]/total*100)+"%). ";
+  t+=last?"That is "+rs(Math.abs(total-last))+(total>=last?" more":" less")+" than the month before.":"There is nothing from the month before to compare.";
+  const over=rows.filter(r=>r[2]&&r[1]>=r[2]).map(r=>r[0]),near=rows.filter(r=>r[2]&&r[1]<r[2]&&r[1]*100>=r[2]*80).map(r=>r[0]);
+  if(over.length)t+=" Budget used up: "+over.join(", ")+".";if(near.length)t+=" Close to the limit: "+near.join(", ")+"."}
+ $("insight").textContent=t;
+ const max=Math.max(1,...rows.map(r=>r[1]));
+ $("cats").replaceChildren(...(rows.length?rows.map(r=>bar(r[0],r[1],r[2],max)):[el("span","Categories appear here once you add an expense or set a limit.","mute")]));
+ const rec=sorted().filter(x=>x.date.startsWith(m)).slice(0,5);
+ $("recent").replaceChildren(...(rec.length?rec.map(x=>item(x)):[el("span","Nothing recorded.","mute")]));
+ const q=$("q").value.toLowerCase(),fc=$("fcat").value,list=sorted().filter(x=>(!fc||x.category===fc)&&(x.merchant+" "+x.note).toLowerCase().includes(q));
+ $("count").textContent=list.length+" expense"+(list.length===1?"":"s");$("ftotal").textContent=rs(list.reduce((s,x)=>s+x.paise,0));
+ $("all").replaceChildren(...list.map(x=>item(x,true)));
+}
+
+const TABS={home:"Home",add:"Add",history:"History",budgets:"Budgets",data:"Data"};
+function show(tab){for(const k in TABS){$(k).hidden=k!==tab;const b=$("tab-"+k);k===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")}say("");render()}
+for(const k in TABS){const b=el("button",TABS[k]);b.id="tab-"+k;b.onclick=()=>show(k);$("nav").append(b)}
+
+let editing=null,picked=false,smsHash="";
+CATS.forEach(c=>$("cat").add(new Option(c,c)));$("fcat").add(new Option("All",""));CATS.forEach(c=>$("fcat").add(new Option(c,c)));
+function resetForm(){$("form").reset();editing=null;picked=false;smsHash="";$("sms").value="";$("date").value=today();$("cat").value="Other";$("formTitle").textContent="New expense"}
+function edit(x){show("add");editing=x.id;picked=true;smsHash=x.sms;$("amt").value=x.paise/100;$("date").value=x.date;$("merchant").value=x.merchant;$("cat").value=x.category;$("note").value=x.note;$("formTitle").textContent="Edit expense"}
+$("merchant").oninput=()=>{if(!picked)$("cat").value=suggest($("merchant").value)};
+$("cat").onchange=()=>picked=true;
+$("cancel").onclick=()=>{resetForm();say("")};
+$("fill").onclick=()=>{
+ const body=$("sms").value.trim(),p=parseSms(body);
+ if(!p)return say("No debit found. OTP, credit, failed and request messages are skipped. You can type the expense below.",true);
+ const h=hash(body);if(db.expenses.some(x=>x.sms===h&&x.id!==editing))return say("This SMS is already recorded.",true);
+ smsHash=h;picked=false;$("amt").value=p.paise/100;$("merchant").value=p.merchant;$("cat").value=suggest(p.merchant);$("date").value=today();
+ say("Check the amount, name and date, then save."+(p.merchant?"":" The name was not found."));
+};
+$("form").onsubmit=e=>{
+ e.preventDefault();
+ const paise=Math.round(parseFloat($("amt").value)*100),merchant=mask($("merchant").value.trim());
+ if(!(paise>0)||!merchant)return say("Enter an amount and who you paid.",true);
+ if(smsHash&&db.expenses.some(x=>x.sms===smsHash&&x.id!==editing))return say("This SMS is already recorded.",true);
+ const x={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),paise,merchant,date:$("date").value,category:$("cat").value,note:mask($("note").value.trim()),sms:smsHash};
+ const m=x.date.slice(0,7),limit=db.budgets[x.category],before=spent(m,x.category);
+ const old=db.expenses.findIndex(y=>y.id===x.id);old<0?db.expenses.push(x):db.expenses[old]=x;
+ const k=merchant.toLowerCase();if(picked&&k!=="__proto__")db.rules[k]=x.category;
+ const after=spent(m,x.category);
+ const alert=!limit?"":before<limit&&after>=limit?x.category+" budget is used up.":before*100<limit*80&&after*100>=limit*80?"80% of "+x.category+" budget used.":"";
+ const ok=persist();resetForm();render();if(ok)say("Saved "+rs(paise)+" under "+x.category+". "+alert,!!alert);
+};
+CATS.forEach(c=>{const l=el("label",c),i=el("input");i.type="number";i.min="0";i.step="1";i.id="lim-"+c;i.inputMode="decimal";l.append(i);$("limits").append(l)});
+const fillLimits=()=>CATS.forEach(c=>$("lim-"+c).value=db.budgets[c]?db.budgets[c]/100:"");
+$("bform").onsubmit=e=>{e.preventDefault();db.budgets={};CATS.forEach(c=>{const v=Math.round(parseFloat($("lim-"+c).value)*100);if(v>0)db.budgets[c]=v});const ok=persist();render();if(ok)say("Limits saved.")};
+$("month").onchange=$("fcat").onchange=render;$("q").oninput=render;
+
+async function give(filename,data){
+ try{
+  if(window.claude&&window.claude.use){const d=await window.claude.use("downloads");if(!d)return say("Downloading is not available in this view.",true);await d.save({filename,data})}
+  else{const a=el("a");a.href=URL.createObjectURL(new Blob([data]));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+ }catch(e){if(e.code!=="declined")say("The file could not be downloaded.",true)}
+}
+$("backup").onclick=()=>give("finwise-backup-"+today()+".json",JSON.stringify(db));
+$("csv").onclick=()=>{const c=v=>'"'+String(v).replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
+ give("finwise-"+today()+".csv","﻿"+["Date,Paid to,Category,Amount,Note",...sorted().map(x=>[x.date,x.merchant,x.category,(x.paise/100).toFixed(2),x.note].map(c).join(","))].join("\r\n"))};
+$("restore").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const next=clean(JSON.parse(await f.text()));db=next;broken=false;const ok=persist();resetForm();fillLimits();render();if(ok)say("Restored "+db.expenses.length+" expenses.")}
+ catch(err){say("That file is not a FinWise backup. Nothing was changed.",true)}e.target.value=""};
+$("wipe").onclick=()=>{const b=$("wipe");if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tap again to delete everything";return}
+ delete b.dataset.sure;b.textContent="Delete all data";db=blank();broken=false;const ok=persist();resetForm();fillLimits();render();if(ok)say("All data deleted.")};
+addEventListener("storage",e=>{if(e.key===STORE){broken=false;load();fillLimits();render()}});
+
+load();$("month").value=today().slice(0,7);resetForm();fillLimits();show("home");
+if(broken)say("Saved data could not be read. It has not been overwritten.",true);
+</script>
+<script>if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")</script>
+</body>
+</html>
